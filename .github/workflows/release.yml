@@ -1,0 +1,82 @@
+name: release
+
+# main only changes by merging a PR, so a push to main is a merge.
+# scripts/release decides what to do: if VERSION has no complete release
+# yet -- the tag v<VERSION>, a published release, and crttest.com
+# attached -- it builds and tests the commit to release and
+# adds whatever is missing. A new version is tagged at the merge commit;
+# a retry after a partial failure builds the commit already tagged and
+# never moves the tag. Recovery is described in README.md, rule 7.
+#
+# It can also be run by hand (workflow_dispatch), but only on main:
+# scripts/release refuses any other ref before anything is published.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    # bash -eo pipefail, so no step can hide a failure in a pipeline.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      # Run this commit's scripts/release even when building an older,
+      # already tagged commit. A failed plan fails the step (and the run)
+      # and writes no action, so nothing after it runs; tests/release.sh
+      # runs this step's script to check that.
+      - name: Plan
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp scripts/release "$RUNNER_TEMP/release"
+          version=$(cat VERSION)
+          plan=$(sh "$RUNNER_TEMP/release" plan "$version" crttest.com)
+          printf '%s\n' "$plan"
+          printf 'version=%s\n%s\n' "$version" "$plan" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the commit to release
+        if: steps.plan.outputs.action == 'publish'
+        env:
+          COMMIT: ${{ steps.plan.outputs.commit }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          git checkout --detach "$COMMIT"
+          [ "$(cat VERSION)" = "$VERSION" ] ||
+            { echo "VERSION at $COMMIT is not $VERSION" >&2; exit 1; }
+
+      - name: Install DOSBox-X and NASM
+        if: steps.plan.outputs.action == 'publish'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dosbox-x nasm
+
+      - name: Build and test
+        if: steps.plan.outputs.action == 'publish'
+        run: |
+          make
+          make test
+
+      - name: Publish
+        if: steps.plan.outputs.action == 'publish'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.plan.outputs.commit }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          sh "$RUNNER_TEMP/release" publish "$VERSION" "$COMMIT" crttest.com
