@@ -1,7 +1,7 @@
 ; snap.inc - record the state of the display, for tests/keys.asm and
 ; tests/snap.asm
 ;
-; snapshot appends an 8-byte record to SNAP.BIN in the current
+; snapshot appends a 10-byte record to SNAP.BIN in the current
 ; directory:
 ;
 ;   0  BIOS video mode (INT 10h AH=0Fh, AL)
@@ -12,6 +12,8 @@
 ;   5  0
 ;   6  in mode 13h, the number of pixels of another index (a word, so
 ;      0 for a solid screen), else 0
+;   8  the cursor row on the active page (INT 10h AH=03h)
+;   9  its column
 ;
 ; It preserves every register.  The caller's DS must be its own segment
 ; (the record is built in snap_rec).
@@ -32,8 +34,14 @@ snapshot:
         mov     [di + 4], ax
         mov     [di + 6], ax
         mov     ah, 0Fh
-        int     10h
+        int     10h                     ; AL = mode, BH = active page
         mov     [di], al
+        push    ax
+        mov     ah, 03h
+        int     10h
+        mov     [di + 8], dh
+        mov     [di + 9], dl
+        pop     ax
         cmp     al, 13h
         jne     .write
 
@@ -75,7 +83,7 @@ snapshot:
         xor     dx, dx
         int     21h
         mov     ah, 40h
-        mov     cx, 8
+        mov     cx, 10
         mov     dx, snap_rec
         int     21h
         mov     ah, 3Eh
@@ -91,4 +99,4 @@ snapshot:
         ret
 
 snap_name:      db      'SNAP.BIN', 0
-snap_rec:       times 8 db 0
+snap_rec:       times 10 db 0

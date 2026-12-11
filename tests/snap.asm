@@ -1,11 +1,17 @@
 ; snap - record the state of the display
 ;
-;   snap        append a record to SNAP.BIN (tests/snap.inc) and, in a
-;               text mode, write the text screen to SCREEN.BIN
-;   snap XX     first set BIOS video mode XX (two hex digits)
+;   snap [mXX] [cRRCC]
 ;
-; Test fixture.  SCREEN.BIN is the active page, characters and
-; attributes, as many bytes as the BIOS says the page has (40:4Ch).
+; Test fixture.  Does what each argument says, in order, then appends a
+; record to SNAP.BIN (tests/snap.inc) and, in a text mode, writes the
+; text screen to SCREEN.BIN:
+;
+;   mXX     set BIOS video mode XX (hex)
+;   cRRCC   put the cursor of the active page at row RR, column CC (hex)
+;
+; SCREEN.BIN is the active page, characters and attributes, as many
+; bytes as the BIOS says the page has (40:4Ch).  Exit status 1 for a bad
+; argument or if SCREEN.BIN cannot be written.
 ;
 ; Build: nasm -f bin -o snap.com snap.asm
 
@@ -20,15 +26,27 @@ start:
         je      .skip
         cmp     al, 0Dh
         je      record
-        call    hex
-        mov     ah, al
-        mov     cl, 4
-        shl     ah, cl
-        lodsb
-        call    hex
-        or      al, ah
-        xor     ah, ah                  ; set mode AL
+        or      al, 20h
+        cmp     al, 'm'
+        je      .mode
+        cmp     al, 'c'
+        jne     fail
+        call    hexbyte                 ; cursor: DH = row, DL = column
+        mov     dh, al
+        call    hexbyte
+        mov     dl, al
+        push    dx
+        mov     ah, 0Fh                 ; BH = active page
         int     10h
+        pop     dx
+        mov     ah, 02h
+        int     10h
+        jmp     .next
+.mode:  call    hexbyte
+        xor     ah, ah
+        int     10h
+.next:  cld
+        jmp     .skip
 
 record:
         call    snapshot
@@ -67,6 +85,19 @@ done:   mov     ax, 4C00h
         int     21h
 fail:   mov     ax, 4C01h
         int     21h
+
+        ; AL = the next two hex digits at SI
+hexbyte: lodsb
+        call    hex
+        mov     ah, al
+        lodsb
+        call    hex
+        push    cx
+        mov     cl, 4
+        shl     ah, cl
+        pop     cx
+        or      al, ah
+        ret
 
         ; AL = the value of hex digit AL
 hex:    cmp     al, '9'

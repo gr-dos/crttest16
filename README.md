@@ -73,10 +73,12 @@ crttest asks the video BIOS for its display combination
   30.
 
 It uses one mode, the standard BIOS mode 13h: 320x200 in 256 colours,
-shown as 400 lines at 70 Hz with a 31.5 kHz line rate. Every VGA and
-MCGA monitor, and every multisync, takes it. crttest never programs a
-timing of its own: the only modes it sets are 13h and, on exit, the
-mode it started in, both through the BIOS.
+shown as 400 lines at 70 Hz with a 31.5 kHz line rate. That is a
+standard VGA and MCGA timing, which VGA and MCGA displays take, as do
+multisync monitors whose range covers those scan rates (check the
+monitor's specification if it is not sold as VGA compatible). crttest
+never programs a timing of its own: the only modes it sets are 13h and,
+on exit, the mode it started in, both through the BIOS.
 
 Anything else, crttest refuses without changing the screen and exits
 with status 2:
@@ -124,8 +126,13 @@ vertical band of the wrong tint.
    Red is the usual first check.
 4. Press `2` and `3` for green and blue and look in the same way.
 5. Press `4` for white: it should be the same tint all over. A tinted
-   patch here, with the primaries clean, is more likely a convergence
-   or white balance problem than purity.
+   patch here, with the primaries clean, can still be purity that
+   changes with beam current (white drives all three guns hard), heat
+   (the mask or grille warming and moving), or a uniformity or white
+   balance problem. Let the monitor settle on white for a few minutes
+   and look again. A solid field says little about convergence, which
+   shows at edges and in fine detail: check it with a grid or fine
+   text, not with these patterns.
 6. Degauss: use the monitor's degauss button or menu, or a degaussing
    coil, then wait about 20 minutes before degaussing again (the
    built-in coil's thermistor has to cool). Repeat steps 3 to 5 and
@@ -174,9 +181,10 @@ CPU, emulating an S3 SVGA, a plain VGA, an MCGA, an EGA, a CGA and a
 Hercules card. Keys are typed by `tests/keys.asm`, a TSR that answers the
 BIOS keyboard reads from a script and, before each one, records the
 display: the mode, and in mode 13h the DAC colour of the screen and
-whether anything else is on it. `tests/snap.asm` records the display
-again after crttest exits, and saves the text screen, to check that the
-mode, text and cursor are back. `tests/err2out.asm` (from hello16)
+whether anything else is on it. Before crttest starts, `tests/snap.asm`
+puts the cursor where no mode set would (row 10, column 33) and records
+the display; after it exits, it records the display again and saves the
+text screen, to check that the mode, text and cursor are back. `tests/err2out.asm` (from hello16)
 captures standard error. `KEEP=1` keeps the work directory.
 
 What the tests cannot see is the picture on a real monitor: they check

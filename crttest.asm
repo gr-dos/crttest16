@@ -27,6 +27,9 @@ HELPFG  equ     7                       ; help text: mode 13h light grey
 SCRMAX  equ     8000                    ; largest text screen kept (80x50)
 
 start:
+        ; The direction flag is cleared here and again before every
+        ; string instruction that follows a BIOS call, in case a BIOS
+        ; leaves it set.
         cld
 
         ; Only the first argument matters: an option ends the program,
@@ -154,6 +157,7 @@ run:
         mov     ax, 0B800h
         mov     ds, ax
         mov     di, screen
+        cld
         rep     movsb
         pop     ds
 
@@ -239,7 +243,8 @@ fail:   mov     bx, 2
         jmp     exit
 
         ; draw pattern BL
-draw:   mov     byte [inhelp], 0
+draw:   cld
+        mov     byte [inhelp], 0
         mov     al, 3
         mul     bl
         mov     si, colours
@@ -262,6 +267,7 @@ fill:   push    es
         xor     di, di
         mov     ah, al
         mov     cx, 320 * 200 / 2
+        cld
         rep     stosw
         pop     es
         ret
@@ -275,7 +281,8 @@ help:   mov     byte [inhelp], 1
         xor     dx, dx
         int     10h
         mov     si, helptext
-.c:     lodsb
+.c:     cld                             ; after each INT 10h
+        lodsb
         test    al, al
         jz      .r
         mov     ah, 0Eh                 ; write AL, colour BL
@@ -302,6 +309,7 @@ restore:
         mov     es, ax
         xor     di, di
         mov     si, screen
+        cld
         rep     movsb
         mov     ah, 02h
         xor     bh, bh

@@ -13,9 +13,12 @@
 # The keys are typed by keys.com, a TSR that answers INT 16h reads from
 # a script and, before each one, appends a record of the display to
 # SNAP.BIN: the mode, and in mode 13h the colour of the screen and
-# whether anything else is on it.  snap.com appends one more record
-# after crttest exits and saves the text screen in SCREEN.BIN, to check
-# that the original mode and screen are back.  See tests/snap.inc.
+# whether anything else is on it.  Each session first puts the cursor
+# somewhere a mode set would not (row 10, column 33) with snap.com, which
+# records the display as it is before crttest starts.  After crttest
+# exits, snap.com records it again and saves the text screen in
+# SCREEN.BIN, to check that the original mode, text and cursor are back.
+# Nothing between the two writes to the screen.  See tests/snap.inc.
 #
 # To add a test: add a step to a session's steps.bat (command, then
 # "call rc N") and the matching rc/expect/check lines below it.
@@ -121,10 +124,11 @@ expect() {
 #                                          colour, from the DAC values
 #                                          of that pattern
 #   help                                   mode 13h, black with text
-#   mode XX                                any other mode
+#   mode XX at ROW,COLUMN                  any other mode, and the
+#                                          cursor of its active page
 screens() {
-    od -An -v -tu1 -w8 SNAP.BIN 2>/dev/null | awk '
-        $1 != 19 { printf "mode %02x\n", $1; next }
+    od -An -v -tu1 -w10 SNAP.BIN 2>/dev/null | awk '
+        $1 != 19 { printf "mode %02x at %d,%d\n", $1, $9, $10; next }
         {
             pix = $2; rgb = $3 "," $4 "," $5; other = $7 + 256 * $8
             if (pix == 0 && rgb == "0,0,0" && other > 0) { print "help"; next }
@@ -185,6 +189,7 @@ crttest --HELP >o10.txt
 call rc 10
 cls
 echo MARKER
+snap c0A21
 keys 1B
 crttest >o11.txt
 call rc 11
@@ -220,8 +225,9 @@ expect 10 < /dev/null
 rc 11 0
 expect 11 < /dev/null
 screens <<'EOS'
+mode 03 at 10,33
 help
-mode 03
+mode 03 at 10,33
 EOS
 text MARKER
 
@@ -234,6 +240,7 @@ text MARKER
 session keys svga_s3 <<'EOS'
 cls
 echo MARKER
+snap c0A21
 keys 4D00 4D00 4D00 4D00 4D00 4D00 4D00 4B00 31 32 33 34 35 36 20 68 61 61 4B00 3B00 30 3F 4D00 48 4DE0 4DE0 1B
 crttest >o1.txt
 call rc 1
@@ -243,6 +250,7 @@ EOS
 rc 1 0
 expect 1 < /dev/null
 screens <<'EOS'
+mode 03 at 10,33
 help
 red
 green
@@ -270,7 +278,7 @@ grey
 help
 grey
 red
-mode 03
+mode 03 at 10,33
 EOS
 text MARKER
 
@@ -278,8 +286,9 @@ text MARKER
 # a plain VGA, started in 40-column mode 01h
 
 session vgaonly vgaonly <<'EOS'
-snap 01
+snap m01
 echo MARKER
+snap c0A21
 keys 34 1B
 crttest >o1.txt
 call rc 1
@@ -289,16 +298,18 @@ EOS
 rc 1 0
 expect 1 < /dev/null
 screens <<'EOS'
-mode 01
+mode 01 at 0,0
+mode 01 at 10,33
 help
 white
-mode 01
+mode 01 at 10,33
 EOS
 text MARKER
 check "40-column screen restored" test "$(wc -c < SCREEN.BIN)" -eq 2048
 
 # Ctrl+C exits as Esc does
 session ctrlc svga_s3 <<'EOS'
+snap c0A21
 keys 32 2E03
 crttest >o1.txt
 call rc 1
@@ -307,9 +318,10 @@ EOS
 
 rc 1 0
 screens <<'EOS'
+mode 03 at 10,33
 help
 green
-mode 03
+mode 03 at 10,33
 EOS
 
 # ------------------------------------------------------------------
@@ -318,6 +330,7 @@ EOS
 session mcga mcga <<'EOS'
 cls
 echo MARKER
+snap c0A21
 keys 33 1B
 crttest >o1.txt
 call rc 1
@@ -327,9 +340,10 @@ EOS
 rc 1 0
 expect 1 < /dev/null
 screens <<'EOS'
+mode 03 at 10,33
 help
 blue
-mode 03
+mode 03 at 10,33
 EOS
 text MARKER
 
@@ -342,6 +356,7 @@ for m in ega cga hercules; do
     session $m $m <<'EOS'
 cls
 echo MARKER
+snap c0A21
 keys 31 1B
 >o1.txt err2out crttest.com
 call rc 1
@@ -353,7 +368,8 @@ crttest: needs a VGA or MCGA with a colour display
 EOS
     [ $m = hercules ] && continue
     screens <<'EOS'
-mode 03
+mode 03 at 10,33
+mode 03 at 10,33
 EOS
     text MARKER
 done
