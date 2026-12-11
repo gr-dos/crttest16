@@ -202,7 +202,10 @@ The hello16 conventions apply:
   `v<VERSION>`, a published release and `crttest.com` attached), it
   builds and tests that commit and `scripts/release` adds what is
   missing. A failed release is recovered by re-running the workflow;
-  see hello16's README, rule 7, for the details.
+  see hello16's README, rule 7, for the details. Because GitHub's list
+  of releases can lag a change by a few seconds, the script looks again
+  for up to about 30 seconds after creating the release or uploading
+  before it decides the change is missing.
   `tests/release.sh` tests `scripts/release` with stub `git` and `gh`,
   and CI runs it.
 
